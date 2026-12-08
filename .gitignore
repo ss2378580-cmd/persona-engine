@@ -1,0 +1,6 @@
+.tools/
+data/
+target/
+.env
+*.log
+worlds/

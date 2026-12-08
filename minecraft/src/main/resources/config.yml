@@ -1,0 +1,4 @@
+# Where the persona engine is running. Start it with: npm start
+engine-url: "http://127.0.0.1:7878"
+# What a villager gives you when it really likes you.
+gift: BREAD

@@ -1,0 +1,12 @@
+name: PersonaVillagers
+version: "${project.version}"
+main: persona.minecraft.PersonaPlugin
+api-version: "1.21"
+description: Villagers with a personality, a memory and feelings about you.
+commands:
+  talk:
+    description: Talk to the nearest villager
+    usage: /talk <what you want to say>
+  persona:
+    description: Check that the persona engine is running
+    usage: /persona
