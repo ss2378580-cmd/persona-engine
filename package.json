@@ -5,5 +5,5 @@
   "description": "Gives game NPCs a personality, a memory and feelings about you.",
   "type": "module",
   "engines": { "node": ">=20" },
-  "scripts": { "start": "node engine/server.js", "test": "node --test engine/*.test.js" }
+  "scripts": { "start": "node engine/server.js", "test": "node --test engine/*.test.js", "test:minecraft": "node scripts/minecraft-test.mjs" }
 }

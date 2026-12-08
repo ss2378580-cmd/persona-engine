@@ -27,9 +27,9 @@ A plugin for Paper 1.21 servers, in `minecraft/`.
 2. Build with `mvn package` (JDK 21+) and copy `target/PersonaVillagers-0.1.0.jar` into the server's `plugins` folder
 3. In game, `/persona` checks the connection
 
-Right-click greets, `/talk <message>` speaks to the nearest villager, sneak + right-click gives the item you hold.
+Right-click greets, `/talk <message>` speaks to the villager you are looking at, sneak + right-click gives the item you hold.
 
-**Status:** passes automated tests on a simulated server. Not yet run on a real one.
+**Status:** a test bot plays it on real Paper servers, 1.21.11 and 26.1.2: talking, memory, gifts, trading, fleeing, gossip, anger, rescues and restarts all work. On 26.4 it loads, but has not been played. Not yet checked on a real server: iron golems attacking, villagers giving gifts or following you, discounts, and AI voices.
 
 ## Add it to another game
 
@@ -73,4 +73,4 @@ Without AI, NPCs use built-in lines. To have an AI model write them, set `PERSON
 - A player's name never affects how an NPC treats them; there is a test for it.
 - The engine only accepts connections from its own computer.
 
-`npm test` runs the engine tests.
+`npm test` runs the engine tests. `npm run test:minecraft` plays the plugin on a real server; its setup is at the top of `scripts/minecraft-test.mjs`.

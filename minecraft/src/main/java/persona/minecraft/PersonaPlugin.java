@@ -28,6 +28,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -44,6 +45,9 @@ public class PersonaPlugin extends JavaPlugin implements Listener {
     private Material gift;
     private final Map<String, Long> last = new HashMap<>();
     private final Map<String, Long> refusing = new HashMap<>();
+    private record Hunt(UUID villager, long at) { }
+    private static final long HUNT_MS = 60_000;
+    private final Map<UUID, Hunt> hunts = new HashMap<>();
     private final Set<UUID> naming = new HashSet<>();
 
     @Override
@@ -95,11 +99,22 @@ public class PersonaPlugin extends JavaPlugin implements Listener {
         if (a instanceof Villager v && !onCooldown(e.getPlayer(), v, "trade")) send(e.getPlayer(), v, "trade", null, null, null);
     }
 
+    /** Remembers which villager a monster went after, because it turns on the player once hit. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHunt(EntityTargetLivingEntityEvent e) {
+        if (!(e.getEntity() instanceof Monster m) || !(e.getTarget() instanceof Villager v)) return;
+        long now = System.currentTimeMillis();
+        if (hunts.size() > 200) hunts.values().removeIf(h -> now - h.at > HUNT_MS);
+        hunts.put(m.getUniqueId(), new Hunt(v.getUniqueId(), now));
+    }
+
     /** Killing a monster that was hunting a villager counts as helping that villager. */
     @EventHandler
     public void onKill(EntityDeathEvent e) {
+        Hunt hunt = hunts.remove(e.getEntity().getUniqueId());
         Player p = e.getEntity().getKiller();
-        if (p != null && e.getEntity() instanceof Monster m && m.getTarget() instanceof Villager v) send(p, v, "help", null, null, null);
+        if (p == null || hunt == null || System.currentTimeMillis() - hunt.at > HUNT_MS) return;
+        if (getServer().getEntity(hunt.villager) instanceof Villager v && v.isValid()) send(p, v, "help", null, null, null);
     }
 
     @Override
@@ -115,8 +130,7 @@ public class PersonaPlugin extends JavaPlugin implements Listener {
             return true;
         }
         if (args.length == 0) return false;
-        Villager v = p.getNearbyEntities(6, 4, 6).stream().filter(Villager.class::isInstance).map(Villager.class::cast)
-                .min(Comparator.comparingDouble(x -> x.getLocation().distanceSquared(p.getLocation()))).orElse(null);
+        Villager v = listener(p);
         if (v == null) {
             p.sendMessage(Component.text("There is no villager close enough to hear you.", NamedTextColor.GRAY));
             return true;
@@ -126,6 +140,20 @@ public class PersonaPlugin extends JavaPlugin implements Listener {
         p.sendMessage(Component.text("You: " + text, NamedTextColor.GRAY));
         send(p, v, "talk", text, null, null);
         return true;
+    }
+
+    /** Who the player is talking to: the villager nearest the middle of their view, else the closest one. */
+    private Villager listener(Player p) {
+        Location eye = p.getEyeLocation();
+        Vector look = eye.getDirection();
+        return p.getNearbyEntities(6, 4, 6).stream().filter(Villager.class::isInstance).map(Villager.class::cast)
+                .min(Comparator.comparingDouble(v -> {
+                    Vector to = v.getEyeLocation().toVector().subtract(eye.toVector());
+                    double distance = to.length();
+                    double angle = distance < 0.01 ? 0 : Math.toDegrees(to.angle(look));
+                    // In view: best-aimed first. Out of view: closest, and always after anyone in view.
+                    return angle < 40 ? angle : 100 + distance;
+                })).orElse(null);
     }
 
     // ---- talking to the engine ----
@@ -193,7 +221,15 @@ public class PersonaPlugin extends JavaPlugin implements Listener {
     void act(Player p, Villager v, String action) {
         if (!v.isValid()) return;
         switch (action) {
-            case "flee" -> flee(p, v);
+            case "flee" -> {
+                // Villagers also panic at random, so keep steering until this one has got away.
+                int[] left = {10};
+                getServer().getScheduler().runTaskTimer(this, t -> {
+                    if (left[0]-- <= 0 || !p.isOnline() || !v.isValid() || p.getWorld() != v.getWorld()
+                            || v.getLocation().distanceSquared(p.getLocation()) > 100) t.cancel();
+                    else flee(p, v);
+                }, 1, 8);
+            }
             case "refuse" -> {
                 refusing.put(key(p, v), System.currentTimeMillis() + 60_000);
                 p.closeInventory();
@@ -214,11 +250,20 @@ public class PersonaPlugin extends JavaPlugin implements Listener {
 
     /** Runs away at the villager's own height, so it doesn't head for the roof when indoors. */
     private void flee(Player p, Villager v) {
-        if (p.getWorld() != v.getWorld()) return;
         Vector away = v.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
         if (away.lengthSquared() < 0.01) away = new Vector(1, 0, 0);
-        Location to = v.getLocation().add(away.normalize().multiply(10));
-        v.getPathfinder().moveTo(to, 1.3);
+        away.normalize();
+        // Straight away if possible; otherwise sideways, or a shorter run, rather than into a wall.
+        for (int distance : new int[] {10, 5}) {
+            for (int angle : new int[] {0, 45, -45, 90, -90}) {
+                Location to = v.getLocation().add(away.clone().rotateAroundY(Math.toRadians(angle)).multiply(distance));
+                var path = v.getPathfinder().findPath(to);
+                if (path != null && path.canReachFinalPoint()) {
+                    v.getPathfinder().moveTo(path, 1.3);
+                    return;
+                }
+            }
+        }
     }
 
     /** Puts a villager's name above its head, unless a player already named it with a name tag. */
