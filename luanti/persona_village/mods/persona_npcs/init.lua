@@ -141,6 +141,59 @@ end)
 
 core.register_on_leaveplayer(function(player) open[player:get_player_name()] = nil end)
 
+-- ---- other ways to talk, for when right-click is awkward ----
+
+--- The villager the player is looking at, within reach, or nil.
+function persona.looked_at(player, reach)
+	local eye = player:get_pos():offset(0, player:get_properties().eye_height, 0)
+	local to = eye + player:get_look_dir() * (reach or 6)
+	for hit in core.raycast(eye, to, true, false) do
+		if hit.type == "node" then return nil end
+		local e = hit.type == "object" and hit.ref:get_luaentity()
+		if e and e.name == "persona_npcs:villager" then return e end
+	end
+end
+
+--- The villager looked at, else the nearest one close by.
+local function listener(player)
+	local ent = persona.looked_at(player)
+	if ent then return ent end
+	local best, dist
+	for _, o in ipairs(core.get_objects_inside_radius(player:get_pos(), 6)) do
+		local e = o:get_luaentity()
+		local d = e and e.name == "persona_npcs:villager" and o:get_pos():distance(player:get_pos())
+		if d and (not dist or d < dist) then best, dist = e, d end
+	end
+	return best
+end
+
+-- E (the "special" key) while looking at a villager opens the conversation.
+local held = {}
+core.register_globalstep(function()
+	for _, player in ipairs(core.get_connected_players()) do
+		local name = player:get_player_name()
+		local down = player:get_player_control().aux1
+		if down and not held[name] then
+			local ent = persona.looked_at(player)
+			if ent then persona.talk_to(player, ent) end
+		end
+		held[name] = down
+	end
+end)
+
+-- Chat (T) near a villager is said to them.
+core.register_on_chat_message(function(name, message)
+	local player = core.get_player_by_name(name)
+	local ent = player and listener(player)
+	if not ent then return false end
+	if ent.refuse[name] and ent.refuse[name] > core.get_gametime() then
+		core.chat_send_player(name, (ent.display or "The villager") .. " turns away from you.")
+	else
+		tell(player, ent, {type = "talk", text = message:sub(1, 300)})
+	end
+	return false
+end)
+
 -- ---- acting on feelings ----
 
 function act(player, ent, reply)

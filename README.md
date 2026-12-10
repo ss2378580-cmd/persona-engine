@@ -12,7 +12,7 @@ Every NPC gets its own name, traits, dream, fear and past. They remember what yo
 
 ## Play it now (no Minecraft needed)
 
-Double-click `play.cmd`. Right-click a villager to talk, left-click to hit. Try:
+Double-click `play.cmd`. Look at a villager and press **E** (or right-click) to talk, or press **T** and type to whoever is nearest. Left-click hits. Try:
 
 - "I'm looking for my lost dog", then later "do you remember me?"
 - Hit one villager while others watch, then talk to the others

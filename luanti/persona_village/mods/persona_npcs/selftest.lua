@@ -15,6 +15,8 @@ core.register_on_joinplayer(function(player)
 		if not ent then log("FAIL no villagers") return core.request_shutdown() end
 		player:set_pos(ent.object:get_pos():offset(0, 0, -2.5))
 		player:set_look_horizontal(0)
+		log(persona.looked_at(player) == ent and "PASS looking at a villager finds it" or "FAIL looking at a villager finds it")
+		for _, f in ipairs(core.registered_on_chat_messages) do f(name, "I live by the river") end -- chat
 		ent:on_rightclick(player)
 		core.after(2, function()
 			local send = function(fields)
@@ -28,13 +30,25 @@ core.register_on_joinplayer(function(player)
 						log(r and r.mood == "grateful" and "PASS gift" or "FAIL gift")
 					end)
 					persona.event(ent, name, {type = "talk", text = "do you remember me"}, function(r)
-						log((r and r.line:find("lost dog")) and "PASS memory: " .. r.line or "FAIL memory: " .. tostring(r and r.line))
+						log((r and r.line:find("lost dog") and r.line:find("river")) and "PASS memory: " .. r.line or "FAIL memory: " .. tostring(r and r.line))
 					end)
 					core.after(8, function()
 						ent:on_punch(player)
 						core.after(3, function()
 							log("after a punch the plan is " .. tostring(ent.plan))
-							core.after(tonumber(core.settings:get("persona_selftest_stay")) or 1, function() core.request_shutdown("Test finished") end)
+							local stay = tonumber(core.settings:get("persona_selftest_stay")) or 1
+							if core.settings:get_bool("persona_selftest_keys") then -- someone presses E now
+								core.close_formspec(name, "persona:talk")
+								local v = villagers()[2]
+								v.plan, v.timer = "idle", 99
+								player:set_pos(v.object:get_pos():offset(0, 0, -2.5))
+								player:set_look_horizontal(0)
+								player:set_look_vertical(0.3)
+								local talk = persona.talk_to
+								persona.talk_to = function(p, e) log("PASS a key opened the talk with " .. tostring(e.display)) return talk(p, e) end
+								log("waiting for E")
+							end
+							core.after(stay, function() core.request_shutdown("Test finished") end)
 						end)
 					end)
 				end)
